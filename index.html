@@ -1,0 +1,1811 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RedmenTV Transfer Game — Liverpool Director of Football</title>
+<meta name="description" content="Take charge of Liverpool's summer transfer window. Sign players, sell who you want, build your XI. Based on The Redmen TV's Director of Football challenge." />
+<meta property="og:title" content="RedmenTV Transfer Game — Liverpool Director of Football" />
+<meta property="og:description" content="Sign players, sell who you want, build your XI in any formation." />
+<meta property="og:type" content="website" />
+<style>
+  html, body { margin: 0; padding: 0; background: #0a0a0a; }
+  #root { min-height: 100vh; }
+  #loading {
+    color: #c8102e; font-family: Arial, sans-serif; text-align: center;
+    padding-top: 40vh; font-size: 18px; font-weight: 700;
+  }
+</style>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"><div id="loading">Loading the transfer window…</div></div>
+<script type="text/babel" data-presets="react">
+const { useState, useMemo, useRef, useEffect } = React;
+
+
+// ============================================================
+// DATA — transcribed directly from the RedmenTV spreadsheet
+// transfersIn: players available to buy (left side)
+// squad: current Liverpool squad (right side). locked = bold = cannot sell
+// hgp: true counts as Home Grown. u21 = born on/after 1 Jan 2005, exempt from the 25-cap
+// fee in €m. locked = bold in sheet = confirmed staying, cannot be sold. Robertson & Salah
+// confirmed leaving, removed entirely.
+// ============================================================
+
+const POSITIONS = [
+  "GOALKEEPERS",
+  "RIGHT BACKS",
+  "LEFT BACKS",
+  "CENTRAL DEFENDERS",
+  "CENTRAL MIDFIELDERS",
+  "ATTACKING MIDFIELDERS",
+  "RIGHT WINGERS",
+  "LEFT WINGERS",
+  "STRIKERS",
+];
+
+let _id = 0;
+const mk = (o) => ({ id: ++_id, ...o });
+
+const TRANSFERS_IN = {
+  GOALKEEPERS: [
+    mk({ name: "Emi Martinez", age: 33, fee: 15, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Diogo Costa", age: 26, fee: 60, note: "Release clause", hgp: false }),
+    mk({ name: "Robin Roefs", age: 23, fee: 35, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Bart Verbruggen", age: 23, fee: 55, note: "Rumoured fee", hgp: false }),
+  ],
+  "RIGHT BACKS": [
+    mk({ name: "Denzel Dumfries", age: 30, fee: 25, note: "Release clause", hgp: false }),
+    mk({ name: "Marco Palestra", age: 21, fee: 40, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Lutsharel Geertruida", age: 25, fee: 23, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Pedro Porro", age: 26, fee: 60, note: "Rumoured fee", hgp: false }),
+  ],
+  "LEFT BACKS": [
+    mk({ name: "David Raum", age: 28, fee: 40, note: "Release clause", hgp: false }),
+    mk({ name: "Nathaniel Brown", age: 22, fee: 65, note: "Rumoured fee", hgp: false }),
+    mk({ name: "El Hadji Malick Diouf", age: 21, fee: 40, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Lewis Hall", age: 21, fee: 80, note: "Rumoured fee", hgp: true, u21: true }),
+  ],
+  "CENTRAL DEFENDERS": [
+    mk({ name: "Jan Paul Van Hecke", age: 25, fee: 50, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Finn Jeltsch", age: 19, fee: 30, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Ousmane Diao", age: 21, fee: 8, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Samson Baidoo", age: 22, fee: 50, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Nico Schlotterbeck", age: 26, fee: 55, note: "Release clause", hgp: false }),
+    mk({ name: "Maxence Lacroix", age: 26, fee: 60, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Gleison Bremer", age: 29, fee: 67, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Micky van de Ven", age: 25, fee: 90, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Levi Colwill", age: 23, fee: 75, note: "Rumoured fee", hgp: true }),
+    mk({ name: "Jarell Quansah", age: 23, fee: 80, note: "2027 buy back", hgp: true }),
+  ],
+  "CENTRAL MIDFIELDERS": [
+    mk({ name: "Elliot Anderson", age: 23, fee: 115, note: "Rumoured fee", hgp: true }),
+    mk({ name: "Alan Varela", age: 24, fee: 75, note: "Release clause", hgp: false }),
+    mk({ name: "Victor Froholdt", age: 20, fee: 85, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Adam Wharton", age: 22, fee: 90, note: "Rumoured fee", hgp: true }),
+    mk({ name: "Enzo Le Fee", age: 26, fee: 40, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Lamine Camara", age: 22, fee: 50, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Eduardo Camavinga", age: 23, fee: 82, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Mamadou Sangare", age: 23, fee: 50, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Assan Ouédraogo", age: 20, fee: 40, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Hugo Larsson", age: 21, fee: 60, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Kees Smit", age: 20, fee: 50, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Joao Gomes", age: 25, fee: 45, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Aurelien Tchouameni", age: 26, fee: 80, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Federico Valverde", age: 27, fee: 120, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Mateus Fernandes", age: 21, fee: 70, note: "Rumoured fee", hgp: false, u21: true }),
+  ],
+  "ATTACKING MIDFIELDERS": [
+    mk({ name: "Mateus Mané", age: 18, fee: 35, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Francisco Trincão", age: 26, fee: 60, note: "Release clause", hgp: false }),
+    mk({ name: "Teun Koopmeiners", age: 28, fee: 40, note: "Rumoured fee", hgp: false }),
+  ],
+  "RIGHT WINGERS": [
+    mk({ name: "Yankuba Minteh", age: 21, fee: 75, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Maghnes Akliouche", age: 24, fee: 60, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Rayan", age: 19, fee: 100, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Francisco Conceição", age: 23, fee: 70, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Jarrod Bowen", age: 29, fee: 35, note: "Rumoured fee", hgp: true }),
+    mk({ name: "Karim Adeyemi", age: 24, fee: 40, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Michael Olise", age: 24, fee: 165, note: "Rumoured fee", hgp: false }),
+  ],
+  "LEFT WINGERS": [
+    mk({ name: "Bradley Barcola", age: 23, fee: 70, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Yan Diomande", age: 19, fee: 100, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Mika Godts", age: 20, fee: 32, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Antonio Nusa", age: 21, fee: 60, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Bazoumana Touré", age: 20, fee: 50, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Anthony Gordon", age: 25, fee: 80, note: "Rumoured fee", hgp: true }),
+    mk({ name: "Christos Tzolis", age: 24, fee: 40, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Crysencio Summerville", age: 24, fee: 30, note: "Rumoured fee", hgp: false }),
+  ],
+  STRIKERS: [
+    mk({ name: "Darwin Nunez", age: 24, fee: 0, note: "Free agent", hgp: false }),
+    mk({ name: "Randal Kolo Muani", age: 27, fee: 35, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Marcos Leonardo", age: 23, fee: 64, note: "Rumoured fee", hgp: false }),
+    mk({ name: "Christian Kofane", age: 19, fee: 65, note: "Rumoured fee", hgp: false, u21: true }),
+    mk({ name: "Robert Lewandowski", age: 37, fee: 0, note: "Free agent", hgp: false }),
+    mk({ name: "Junior Kroupi", age: 19, fee: 80, note: "Rumoured fee", hgp: false, u21: true }),
+  ],
+};
+
+const SQUAD = {
+  GOALKEEPERS: [
+    mk({ name: "Alisson Becker", age: 33, fee: 15, hgp: false }),
+    mk({ name: "Giorgi Mamardashvili", age: 25, fee: 45, hgp: false }),
+    mk({ name: "Freddie Woodman", age: 29, fee: 2, hgp: true }),
+    mk({ name: "Harvey Davies", age: 22, fee: 1, hgp: true }),
+  ],
+  "RIGHT BACKS": [
+    mk({ name: "Jeremie Frimpong", age: 25, fee: 45, hgp: true }),
+    mk({ name: "Conor Bradley", age: 22, fee: 25, hgp: true }),
+    mk({ name: "Calvin Ramsay", age: 22, fee: 5, hgp: false }),
+  ],
+  "LEFT BACKS": [
+    mk({ name: "Kostas Tsimikas", age: 30, fee: 15, hgp: false }),
+    mk({ name: "Milos Kerkez", age: 22, fee: 60, hgp: false, locked: true }),
+  ],
+  "CENTRAL DEFENDERS": [
+    mk({ name: "Ibou Konate", age: 26, fee: 0, hgp: false, note: "Expiring" }),
+    mk({ name: "Virgil Van Dijk", age: 34, fee: 20, hgp: false, locked: true }),
+    mk({ name: "Joe Gomez", age: 28, fee: 15, hgp: true }),
+    mk({ name: "Jeremy Jacquet", age: 22, fee: 60, hgp: false, u21: true, locked: true }),
+    mk({ name: "Giovanni Leoni", age: 19, fee: 35, hgp: false, u21: true, locked: true }),
+  ],
+  "CENTRAL MIDFIELDERS": [
+    mk({ name: "Wataru Endo", age: 33, fee: 5, hgp: false }),
+    mk({ name: "Curtis Jones", age: 25, fee: 50, hgp: true }),
+    mk({ name: "Harvey Elliott", age: 23, fee: 22, hgp: true }),
+    mk({ name: "Alexis Mac Allister", age: 27, fee: 60, hgp: false }),
+    mk({ name: "Ryan Gravenberch", age: 23, fee: 100, hgp: false, locked: true }),
+    mk({ name: "Stefan Bajcetic", age: 21, fee: 10, hgp: true, u21: true }),
+    mk({ name: "Trey Nyoni", age: 18, fee: 35, hgp: false, u21: true, locked: true }),
+    mk({ name: "James McConnell", age: 21, fee: 15, hgp: true, u21: true }),
+  ],
+  "ATTACKING MIDFIELDERS": [
+    mk({ name: "Florian Wirtz", age: 23, fee: 145, hgp: false, locked: true }),
+    mk({ name: "Dominik Szoboszlai", age: 25, fee: 150, hgp: false, locked: true }),
+  ],
+  "RIGHT WINGERS": [
+    mk({ name: "Federico Chiesa", age: 29, fee: 10, hgp: false }),
+  ],
+  "LEFT WINGERS": [
+    mk({ name: "Cody Gakpo", age: 27, fee: 80, hgp: false }),
+    mk({ name: "Rio Ngumoha", age: 17, fee: 60, hgp: false, u21: true, locked: true }),
+    mk({ name: "Lewis Koumas", age: 20, fee: 15, hgp: false, u21: true }),
+  ],
+  STRIKERS: [
+    mk({ name: "Alexander Isak", age: 27, fee: 160, hgp: false, locked: true }),
+    mk({ name: "Hugo Ekitike", age: 24, fee: 120, hgp: false, locked: true }),
+  ],
+};
+
+const BUDGET = 175;
+const MAX_NON_HGP = 17;
+const MAX_OVER21 = 25;
+
+// flatten helpers
+const flat = (obj) => Object.entries(obj).flatMap(([pos, arr]) => arr.map((p) => ({ ...p, pos })));
+const ALL_IN = flat(TRANSFERS_IN);
+const ALL_SQUAD = flat(SQUAD);
+
+const fmt = (n) => (n === 0 ? "Free" : `€${n}m`);
+
+// map detailed positions to broad pitch zones
+const ZONE = {
+  GOALKEEPERS: "GK",
+  "RIGHT BACKS": "DEF",
+  "LEFT BACKS": "DEF",
+  "CENTRAL DEFENDERS": "DEF",
+  "CENTRAL MIDFIELDERS": "MID",
+  "ATTACKING MIDFIELDERS": "MID",
+  "RIGHT WINGERS": "FWD",
+  "LEFT WINGERS": "FWD",
+  STRIKERS: "FWD",
+};
+const ZONE_ORDER = { GK: 0, DEF: 1, MID: 2, FWD: 3 };
+
+// formations defined as rows from defence (bottom) to attack (top).
+// each row lists the role of every slot, which drives both x-spread and picker sorting.
+// roles: GK, DEF (back line), DM/CM/AM (midfield bands), W (wide forward), ST (striker)
+const FORMATIONS = {
+  "4-3-3": [
+    ["DEF", "DEF", "DEF", "DEF"],
+    ["CM", "CM", "CM"],
+    ["W", "ST", "W"],
+  ],
+  "4-3-2-1": [
+    ["DEF", "DEF", "DEF", "DEF"],
+    ["CM", "CM", "CM"],
+    ["AM", "AM"],
+    ["ST"],
+  ],
+  "4-4-2": [
+    ["DEF", "DEF", "DEF", "DEF"],
+    ["W", "CM", "CM", "W"],
+    ["ST", "ST"],
+  ],
+  "4-2-3-1": [
+    ["DEF", "DEF", "DEF", "DEF"],
+    ["DM", "DM"],
+    ["W", "AM", "W"],
+    ["ST"],
+  ],
+  "3-5-2": [
+    ["DEF", "DEF", "DEF"],
+    ["W", "CM", "CM", "CM", "W"],
+    ["ST", "ST"],
+  ],
+  "3-4-3": [
+    ["DEF", "DEF", "DEF"],
+    ["W", "CM", "CM", "W"],
+    ["W", "ST", "W"],
+  ],
+};
+
+// map a slot role to the broad pitch zone (for eligibility-free smart sorting)
+const ROLE_ZONE = { GK: "GK", DEF: "DEF", DM: "MID", CM: "MID", AM: "MID", W: "FWD", ST: "FWD" };
+const ROLE_FULL = { GK: "Goalkeeper", DEF: "Defence", MID: "Midfield", FWD: "Attack" };
+
+// horizontal positions (% across) for a row of n players, narrower for attacking
+// central bands so a "2" sits centrally rather than out wide.
+function rowXs(n, kind) {
+  if (n === 1) return [50];
+  // spread: how much of the pitch width the row uses. Back lines use the most,
+  // central creative bands (the "2", "3" behind a striker) use less so they look central.
+  const spreadByKind = { DEF: 80, WIDE: 80, CENTRAL: 44, MID: 68 };
+  let spread = spreadByKind[kind] ?? 72;
+  // a back three is three centre-backs, not a full-width line — keep it narrow & central
+  if (kind === "DEF" && n === 3) spread = 50;
+  const start = 50 - spread / 2;
+  const step = spread / (n - 1);
+  return Array.from({ length: n }, (_, i) => Math.round(start + i * step));
+}
+
+// decide the horizontal "kind" of a row from its roles
+function rowKind(roles) {
+  if (roles.every((r) => r === "DEF")) return "DEF";
+  if (roles.includes("W")) return "WIDE"; // has wingers -> spread wide
+  if (roles.every((r) => r === "AM" || r === "ST" || r === "DM" || r === "CM"))
+    return roles.length <= 2 ? "CENTRAL" : "MID";
+  return "MID";
+}
+
+// build positioned slots for the pitch (percentage coords, GK at bottom)
+function buildSlots(formation) {
+  const rows = FORMATIONS[formation];
+  const slots = [];
+  slots.push({ key: "GK", role: "GK", zone: "GK", label: "GK", x: 50, y: 91 });
+  const n = rows.length;
+  // vertical bands from y=74 (defence) up to y=12 (attack)
+  const topY = 12;
+  const botY = 74;
+  rows.forEach((roles, ri) => {
+    const y = n === 1 ? 43 : Math.round(botY - (ri * (botY - topY)) / (n - 1));
+    const kind = rowKind(roles);
+    const xs = rowXs(roles.length, kind);
+    roles.forEach((role, i) => {
+      slots.push({
+        key: `r${ri}-${i}`,
+        role,
+        zone: ROLE_ZONE[role],
+        label: role,
+        x: xs[i],
+        y,
+      });
+    });
+  });
+  return slots;
+}
+
+function slotLabel(slots, key) {
+  const s = slots.find((x) => x.key === key);
+  return s ? s.zone : "";
+}
+
+function buildShareText(formation, slots, lineup, squad, analysis, net) {
+  const find = (id) => squad.find((p) => p.id === id);
+  const xi = slots.map((s) => find(lineup[s.key])).filter(Boolean);
+  const lines = [];
+  lines.push(`🔴 My Liverpool ${formation} — RedmenTV Transfer Game`);
+  lines.push(`Rating ${analysis.rating}/100 · Net ${net < 0 ? "+" : "-"}€${Math.abs(net)}m · Avg age ${analysis.avgAge.toFixed(1)}`);
+  lines.push("");
+  if (xi.length === 11) {
+    lines.push("Starting XI:");
+    xi.forEach((p) => lines.push(`• ${p.name} (${short(p.pos)})`));
+  }
+  lines.push("");
+  lines.push("@theredmentv @mrbloodred @distancecovered");
+  return lines.join("\n");
+}
+
+// ============================================================
+// SHARE IMAGE — draws the XI, transfers and money onto a canvas
+// ============================================================
+function drawShareCard(canvas, data) {
+  const { formation, slots, lineup, squad, signings, sales, spend, income, net, remaining, rating } = data;
+  const find = (id) => squad.find((p) => p.id === id);
+  const W = 1080;
+  const H = 1350;
+  const ctx = canvas.getContext("2d");
+  canvas.width = W;
+  canvas.height = H;
+
+  // background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#2a0008");
+  bg.addColorStop(0.4, "#160003");
+  bg.addColorStop(1, "#0a0a0a");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const PAD = 60;
+  // ---- header ----
+  ctx.fillStyle = "#c8102e";
+  roundRect(ctx, PAD, 48, 96, 96, 14);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "700 34px Arial";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+  ctx.fillText("LFC", PAD + 48, 98);
+
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#ffd24d";
+  ctx.font = "700 24px Arial";
+  ctx.fillText("REDMENTV SUMMER WINDOW", PAD + 124, 78);
+  ctx.fillStyle = "#fff";
+  ctx.font = "800 46px Arial";
+  ctx.fillText(`My Liverpool ${formation}`, PAD + 124, 120);
+
+  // rating pill (top right)
+  ctx.fillStyle = "#3a2e0e";
+  roundRect(ctx, W - PAD - 230, 56, 230, 64, 32);
+  ctx.fill();
+  ctx.fillStyle = "#ffd24d";
+  ctx.font = "700 26px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText(`Rating ${rating}/100`, W - PAD - 115, 90);
+
+  // ---- pitch ----
+  const pitchX = PAD;
+  const pitchY = 180;
+  const pitchW = W - PAD * 2;
+  const pitchH = 620;
+  drawPitch(ctx, pitchX, pitchY, pitchW, pitchH);
+
+  // place players using slot %s
+  slots.forEach((s) => {
+    const p = find(lineup[s.key]);
+    if (!p) return;
+    const cx = pitchX + (s.x / 100) * pitchW;
+    const cy = pitchY + (s.y / 100) * pitchH;
+    // shirt circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.fillStyle = "#c8102e";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "800 22px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(initials(p.name), cx, cy);
+    // name label
+    ctx.font = "700 20px Arial";
+    const label = lastName(p.name);
+    const tw = ctx.measureText(label).width + 16;
+    ctx.fillStyle = "rgba(0,0,0,0.65)";
+    roundRect(ctx, cx - tw / 2, cy + 36, tw, 28, 6);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(label, cx, cy + 50);
+  });
+
+  // ---- money strip ----
+  const moneyY = pitchY + pitchH + 36;
+  const cards = [
+    { label: "SPENT", value: `€${spend}m`, color: "#ffd24d" },
+    { label: "RAISED", value: `€${income}m`, color: "#3ddc97" },
+    { label: net <= 0 ? "NET (GAIN)" : "NET SPEND", value: `${net < 0 ? "+" : "-"}€${Math.abs(net)}m`, color: "#fff" },
+    { label: "FUNDS LEFT", value: `€${remaining}m`, color: remaining < 0 ? "#ff5a5a" : "#3ddc97" },
+  ];
+  const cardW = (pitchW - 30) / 4;
+  cards.forEach((c, i) => {
+    const x = PAD + i * (cardW + 10);
+    ctx.fillStyle = "rgba(255,255,255,0.06)";
+    roundRect(ctx, x, moneyY, cardW, 96, 12);
+    ctx.fill();
+    ctx.fillStyle = "#9a9a9a";
+    ctx.font = "700 18px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(c.label, x + cardW / 2, moneyY + 36);
+    ctx.fillStyle = c.color;
+    ctx.font = "800 40px Arial";
+    ctx.fillText(c.value, x + cardW / 2, moneyY + 78);
+  });
+
+  // ---- transfers in / out ----
+  const transY = moneyY + 140;
+  const colW = (pitchW - 30) / 2;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+
+  const drawCol = (x, title, items, accent, sign) => {
+    ctx.fillStyle = accent;
+    ctx.font = "800 26px Arial";
+    ctx.fillText(title, x, transY);
+    ctx.font = "400 24px Arial";
+    let yy = transY + 44;
+    if (items.length === 0) {
+      ctx.fillStyle = "#777";
+      ctx.fillText("None", x, yy);
+    }
+    items.slice(0, 10).forEach((p) => {
+      ctx.fillStyle = "#e8e8e8";
+      const name = p.name.length > 22 ? p.name.slice(0, 21) + "…" : p.name;
+      ctx.fillText(name, x, yy);
+      ctx.fillStyle = accent;
+      ctx.textAlign = "right";
+      ctx.fillText(`${sign}€${p.fee}m`, x + colW - 10, yy);
+      ctx.textAlign = "left";
+      yy += 38;
+    });
+    if (items.length > 10) {
+      ctx.fillStyle = "#777";
+      ctx.fillText(`+${items.length - 10} more`, x, yy);
+    }
+  };
+  drawCol(PAD, `IN (${signings.length})`, signings, "#ffd24d", "");
+  drawCol(PAD + colW + 30, `OUT (${sales.length})`, sales, "#3ddc97", "+");
+
+  // ---- footer ----
+  ctx.fillStyle = "#8a8a8a";
+  ctx.font = "400 22px Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("@theredmentv  ·  @mrbloodred  ·  @distancecovered", W / 2, H - 40);
+}
+
+function drawPitch(ctx, x, y, w, h) {
+  // stripes
+  const stripes = 8;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? "#0e6b32" : "#0c5f2c";
+    ctx.fillRect(x, y + (i * h) / stripes, w, h / stripes);
+  }
+  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x, y, w, h);
+  // halfway line
+  ctx.beginPath();
+  ctx.moveTo(x, y + h / 2);
+  ctx.lineTo(x + w, y + h / 2);
+  ctx.stroke();
+  // centre circle
+  ctx.beginPath();
+  ctx.arc(x + w / 2, y + h / 2, 60, 0, Math.PI * 2);
+  ctx.stroke();
+  // boxes
+  const boxW = w * 0.45;
+  ctx.strokeRect(x + (w - boxW) / 2, y, boxW, 70);
+  ctx.strokeRect(x + (w - boxW) / 2, y + h - 70, boxW, 70);
+}
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function App() {
+  // sets of ids
+  const [bought, setBought] = useState(() => new Set());
+  const [sold, setSold] = useState(() => new Set());
+  const [tab, setTab] = useState("squad"); // squad | market | result
+  const [posFilter, setPosFilter] = useState("ALL");
+
+  // ---- phase: "build" (transfers) or "xi" (pick starting eleven) ----
+  const [phase, setPhase] = useState("build");
+  const [formation, setFormation] = useState("4-3-3");
+  const [lineup, setLineup] = useState({}); // { slotKey: playerId }
+  const [pickSlot, setPickSlot] = useState(null); // slot currently being filled
+
+  const toggleBuy = (id) =>
+    setBought((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  const toggleSell = (id) =>
+    setSold((s) => {
+      const n = new Set(s);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+
+  // ---- finances ----
+  const spend = useMemo(
+    () => ALL_IN.filter((p) => bought.has(p.id)).reduce((a, p) => a + p.fee, 0),
+    [bought]
+  );
+  const income = useMemo(
+    () => ALL_SQUAD.filter((p) => sold.has(p.id)).reduce((a, p) => a + p.fee, 0),
+    [sold]
+  );
+  const net = spend - income; // positive = money spent
+  const remaining = BUDGET - net;
+
+  // ---- resulting squad ----
+  const resultingSquad = useMemo(() => {
+    const kept = ALL_SQUAD.filter((p) => !sold.has(p.id));
+    const incoming = ALL_IN.filter((p) => bought.has(p.id));
+    return [...kept, ...incoming];
+  }, [sold, bought]);
+
+  const total = resultingSquad.length;
+  const nonHgp = resultingSquad.filter((p) => !p.hgp && !p.u21).length;
+  const over21 = resultingSquad.filter((p) => !p.u21).length;
+
+  const budgetOk = remaining >= 0;
+  const hgpOk = nonHgp <= MAX_NON_HGP;
+  const over21Ok = over21 <= MAX_OVER21;
+  const allOk = budgetOk && hgpOk && over21Ok;
+
+  const positions = posFilter === "ALL" ? POSITIONS : [posFilter];
+
+  // ---- squad analysis ----
+  const analysis = useMemo(() => {
+    const byZone = { GK: 0, DEF: 0, MID: 0, FWD: 0 };
+    resultingSquad.forEach((p) => (byZone[ZONE[p.pos]] += 1));
+    const avgAge =
+      resultingSquad.length === 0
+        ? 0
+        : resultingSquad.reduce((a, p) => a + p.age, 0) / resultingSquad.length;
+    // rating: squad market value (fees) as a quality proxy, scaled to /100
+    const value = resultingSquad.reduce((a, p) => a + p.fee, 0);
+    const rating = Math.max(1, Math.min(100, Math.round(value / 18)));
+    const warnings = [];
+    if (byZone.GK < 2) warnings.push("Thin in goal — fewer than 2 keepers.");
+    if (byZone.DEF < 6) warnings.push("Light at the back — under 6 defenders.");
+    if (byZone.MID < 4) warnings.push("Midfield looks short of bodies.");
+    if (byZone.FWD < 3) warnings.push("Not many forwards to rotate.");
+    if (resultingSquad.length < 18) warnings.push("Squad is small — under 18 players.");
+    return { byZone, avgAge, value, rating, warnings };
+  }, [resultingSquad]);
+
+  // ---- formation slots & lineup helpers ----
+  const slots = useMemo(() => buildSlots(formation), [formation]);
+  const usedIds = new Set(Object.values(lineup));
+  const xiPlayers = slots
+    .map((s) => resultingSquad.find((p) => p.id === lineup[s.key]))
+    .filter(Boolean);
+  const xiComplete = slots.every((s) => lineup[s.key]);
+
+  const assignPlayer = (slotKey, playerId) => {
+    setLineup((l) => {
+      const n = { ...l };
+      // remove this player from any other slot (loose positions, no dupes)
+      for (const k of Object.keys(n)) if (n[k] === playerId) delete n[k];
+      n[slotKey] = playerId;
+      return n;
+    });
+    setPickSlot(null);
+  };
+  const clearSlot = (slotKey) =>
+    setLineup((l) => {
+      const n = { ...l };
+      delete n[slotKey];
+      return n;
+    });
+
+  // drag a player from one slot onto another: swap if target filled, move if empty
+  const swapSlots = (fromKey, toKey) => {
+    if (fromKey === toKey) return;
+    setLineup((l) => {
+      const n = { ...l };
+      const a = n[fromKey];
+      const b = n[toKey];
+      if (b === undefined) {
+        delete n[fromKey];
+        n[toKey] = a;
+      } else {
+        n[fromKey] = b;
+        n[toKey] = a;
+      }
+      return n;
+    });
+    setPickSlot(null);
+  };
+
+  const changeFormation = (f) => {
+    const newSlots = buildSlots(f);
+    const current = slots
+      .filter((s) => lineup[s.key])
+      .map((s) => {
+        const pl = resultingSquad.find((p) => p.id === lineup[s.key]);
+        return { id: lineup[s.key], zone: pl ? ZONE[pl.pos] : s.zone };
+      });
+    const newLineup = {};
+    const openByZone = {};
+    newSlots.forEach((s) => {
+      (openByZone[s.zone] ||= []).push(s.key);
+    });
+    const taken = new Set();
+    // first pass: place each player into a free slot matching their zone
+    current.forEach((c) => {
+      const pool = openByZone[c.zone] || [];
+      const slotKey = pool.find((k) => !newLineup[k]);
+      if (slotKey) {
+        newLineup[slotKey] = c.id;
+        taken.add(c.id);
+      }
+    });
+    // second pass: unplaced players fill any remaining empty slots so nobody is needlessly dropped
+    const leftovers = current.filter((c) => !taken.has(c.id)).map((c) => c.id);
+    const emptySlots = newSlots.map((s) => s.key).filter((k) => !newLineup[k]);
+    leftovers.forEach((id, i) => {
+      if (emptySlots[i] !== undefined) newLineup[emptySlots[i]] = id;
+    });
+    setFormation(f);
+    setLineup(newLineup);
+    setPickSlot(null);
+  };
+
+  const submitSquad = () => {
+    if (!allOk) return;
+    setPhase("xi");
+    setPickSlot(null);
+  };
+  const reopenWindow = () => {
+    setPhase("build");
+    setPickSlot(null);
+  };
+
+  const shareText = useMemo(
+    () => buildShareText(formation, slots, lineup, resultingSquad, analysis, net),
+    [formation, slots, lineup, resultingSquad, analysis, net]
+  );
+
+  const canvasRef = useRef(null);
+  const [imgUrl, setImgUrl] = useState(null);
+  const [shareMsg, setShareMsg] = useState("");
+
+  const signings = useMemo(
+    () => ALL_IN.filter((p) => bought.has(p.id)),
+    [bought]
+  );
+  const sales = useMemo(
+    () => ALL_SQUAD.filter((p) => sold.has(p.id)),
+    [sold]
+  );
+
+  // render the share card whenever the XI is complete and inputs change
+  useEffect(() => {
+    if (phase !== "xi" || !xiComplete || !canvasRef.current) return;
+    try {
+      drawShareCard(canvasRef.current, {
+        formation, slots, lineup, squad: resultingSquad,
+        signings, sales, spend, income, net, remaining, rating: analysis.rating,
+      });
+      setImgUrl(canvasRef.current.toDataURL("image/png"));
+    } catch (e) {
+      setImgUrl(null);
+    }
+  }, [phase, xiComplete, formation, slots, lineup, resultingSquad, signings, sales, spend, income, net, remaining, analysis.rating]);
+
+  const downloadImage = () => {
+    if (!canvasRef.current) return;
+    canvasRef.current.toBlob((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `my-liverpool-${formation}.png`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setShareMsg("Image downloaded — attach it to your post!");
+      setTimeout(() => setShareMsg(""), 2600);
+    }, "image/png");
+  };
+
+  const shareImage = async () => {
+    if (!canvasRef.current) return downloadImage();
+    canvasRef.current.toBlob(async (blob) => {
+      if (!blob) return;
+      const file = new File([blob], `my-liverpool-${formation}.png`, { type: "image/png" });
+      // try native share with the image; fall back to download
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            text: shareText,
+          });
+          return;
+        } catch {
+          // user cancelled or share failed -> fall through to download
+        }
+      }
+      downloadImage();
+    }, "image/png");
+  };
+
+  return (
+    <div style={S.root}>
+      <style>{CSS}</style>
+
+      {/* ===== HEADER ===== */}
+      <header style={S.header}>
+        <div style={S.crest}>LFC</div>
+        <div>
+          <div style={S.kicker}>RedmenTV Summer Window</div>
+          <h1 style={S.title}>Director of Football</h1>
+        </div>
+      </header>
+
+      <p style={S.brief}>
+        You are Liverpool's Director of Football. The board has handed you a €175m budget and a
+        simple brief for the summer window: strengthen the squad. Sign players from the transfer
+        market and raise funds by selling those you don't need. Fees are already agreed and wages
+        are not your concern.
+      </p>
+      <p style={S.brief}>
+        A handful of players are marked <span style={S.lockNote}>🔒 locked</span> — the board
+        considers them untouchable and will not let you sell them. Everyone else is available. Keep
+        within budget and stay inside the squad rules below, then submit your squad and pick your
+        starting XI.
+      </p>
+
+      {/* ===== STAT BAR ===== */}
+      <div style={S.stats}>
+        <Stat label="Budget" value="€175m" />
+        <Stat label="Spent on signings" value={fmt(spend)} />
+        <Stat label="Raised from sales" value={fmt(income)} tone="good" />
+        <Stat
+          label="Funds remaining"
+          value={`${remaining < 0 ? "-" : ""}€${Math.abs(remaining)}m`}
+          tone={budgetOk ? "ok" : "bad"}
+          big
+        />
+      </div>
+
+      {/* ===== RULE CHECKS ===== */}
+      <div style={S.rules}>
+        <Rule
+          ok={budgetOk}
+          label="Budget"
+          detail={budgetOk ? `€${remaining}m to spend` : `€${Math.abs(remaining)}m over budget`}
+        />
+        <Rule
+          ok={hgpOk}
+          label="Non-Home-Grown ≤ 17"
+          detail={`${nonHgp} / ${MAX_NON_HGP}`}
+        />
+        <Rule
+          ok={over21Ok}
+          label="Over-21 players ≤ 25"
+          detail={`${over21} / ${MAX_OVER21}`}
+        />
+        <Rule ok={true} label="Squad size" detail={`${total} players`} neutral />
+      </div>
+
+      {phase === "build" && (
+        <>
+          {allOk ? (
+            <div style={{ ...S.verdict, ...S.verdictGood }}>
+              ✓ Valid squad. {bought.size} in, {sold.size} out, net {net < 0 ? "+" : "-"}€
+              {Math.abs(net)}m. Ready to register.
+            </div>
+          ) : (
+            <div style={{ ...S.verdict, ...S.verdictBad }}>
+              ✗ Squad not valid yet —{" "}
+              {[
+                !budgetOk && "over budget",
+                !hgpOk && "too many non-home-grown",
+                !over21Ok && "too many over-21s",
+              ]
+                .filter(Boolean)
+                .join(", ")}
+              .
+            </div>
+          )}
+
+          <button
+            style={{ ...S.submitBtn, ...(allOk ? {} : S.submitBtnOff) }}
+            onClick={submitSquad}
+            disabled={!allOk}
+          >
+            {allOk ? "Submit squad → pick your XI ▸" : "Meet the rules to submit"}
+          </button>
+
+      {/* ===== TABS ===== */}
+      <div style={S.tabs}>
+        <button
+          style={{ ...S.tab, ...(tab === "squad" ? S.tabActive : {}) }}
+          onClick={() => setTab("squad")}
+        >
+          Current Squad ({ALL_SQUAD.length})
+        </button>
+        <button
+          style={{ ...S.tab, ...(tab === "market" ? S.tabActive : {}) }}
+          onClick={() => setTab("market")}
+        >
+          Transfer Market ({ALL_IN.length})
+        </button>
+        <button
+          style={{ ...S.tab, ...(tab === "result" ? S.tabActive : {}) }}
+          onClick={() => setTab("result")}
+        >
+          Resulting XI Pool ({total})
+        </button>
+      </div>
+
+      {/* position filter */}
+      {tab !== "result" && (
+        <div style={S.filterRow}>
+          <button
+            style={{ ...S.chip, ...(posFilter === "ALL" ? S.chipActive : {}) }}
+            onClick={() => setPosFilter("ALL")}
+          >
+            All
+          </button>
+          {POSITIONS.map((p) => (
+            <button
+              key={p}
+              style={{ ...S.chip, ...(posFilter === p ? S.chipActive : {}) }}
+              onClick={() => setPosFilter(p)}
+            >
+              {short(p)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* ===== CONTENT ===== */}
+      {tab === "squad" && (
+        <div style={S.hintBar}>
+          <span style={S.hintTick}>✓</span>
+          <span>
+            Tick a player to <strong>sell</strong> them and add their fee to your funds. Locked
+            players can't be sold.
+          </span>
+        </div>
+      )}
+      {tab === "squad" &&
+        positions.map((pos) => (
+          <Section key={pos} title={pos}>
+            {SQUAD[pos].map((p) => (
+              <PlayerRow
+                key={p.id}
+                p={p}
+                mode="sell"
+                active={sold.has(p.id)}
+                onToggle={() => !p.locked && toggleSell(p.id)}
+              />
+            ))}
+          </Section>
+        ))}
+
+      {tab === "market" && (
+        <div style={{ ...S.hintBar, ...S.hintBarBuy }}>
+          <span style={{ ...S.hintTick, ...S.hintTickBuy }}>+</span>
+          <span>
+            Tick a player to <strong>sign</strong> them. Their fee comes off your funds.
+          </span>
+        </div>
+      )}
+      {tab === "market" &&
+        positions.map((pos) => (
+          <Section key={pos} title={pos}>
+            {TRANSFERS_IN[pos].map((p) => (
+              <PlayerRow
+                key={p.id}
+                p={p}
+                mode="buy"
+                active={bought.has(p.id)}
+                onToggle={() => toggleBuy(p.id)}
+                disabled={!bought.has(p.id) && p.fee > remaining}
+              />
+            ))}
+          </Section>
+        ))}
+
+      {tab === "result" && (
+        <>
+          {POSITIONS.map((pos) => {
+            const players = resultingSquad.filter((p) => p.pos === pos);
+            if (!players.length) return null;
+            return (
+              <Section key={pos} title={`${pos} (${players.length})`}>
+                {players.map((p) => (
+                  <div key={p.id} style={S.resRow}>
+                    <span style={S.resName}>
+                      {p.name}
+                      {bought.has(p.id) && <span style={S.tagIn}>IN</span>}
+                    </span>
+                    <span style={S.resMeta}>
+                      <Badge hgp={p.hgp} u21={p.u21} age={p.age} />
+                    </span>
+                  </div>
+                ))}
+              </Section>
+            );
+          })}
+          {sold.size > 0 && (
+            <Section title={`SOLD (${sold.size})`}>
+              {ALL_SQUAD.filter((p) => sold.has(p.id)).map((p) => (
+                <div key={p.id} style={{ ...S.resRow, opacity: 0.55 }}>
+                  <span style={{ ...S.resName, textDecoration: "line-through" }}>{p.name}</span>
+                  <span style={S.resMeta}>+{fmt(p.fee)}</span>
+                </div>
+              ))}
+            </Section>
+          )}
+        </>
+      )}
+        </>
+      )}
+
+      {/* ===== XI PHASE ===== */}
+      {phase === "xi" && (
+        <>
+          <div style={S.xiTopBar}>
+            <button style={S.reopenBtn} onClick={reopenWindow}>
+              ◂ Reopen transfer window
+            </button>
+            <div style={S.ratingPill}>
+              Squad rating <strong>{analysis.rating}</strong>/100
+            </div>
+          </div>
+
+          {/* squad analysis */}
+          <div style={S.analysisGrid}>
+            <Stat label="Net spend" value={`${net < 0 ? "+" : "-"}€${Math.abs(net)}m`} tone={net <= 0 ? "good" : "ok"} />
+            <Stat label="Squad value" value={`€${analysis.value}m`} />
+            <Stat label="Average age" value={analysis.avgAge.toFixed(1)} />
+            <Stat label="Squad size" value={`${total}`} />
+          </div>
+          <div style={S.zoneRow}>
+            {["GK", "DEF", "MID", "FWD"].map((z) => (
+              <div key={z} style={S.zoneChip}>
+                <span style={S.zoneLabel}>{z}</span>
+                <span style={S.zoneCount}>{analysis.byZone[z]}</span>
+              </div>
+            ))}
+          </div>
+          {analysis.warnings.length > 0 && (
+            <div style={S.warnBox}>
+              {analysis.warnings.map((w, i) => (
+                <div key={i} style={S.warnLine}>⚠ {w}</div>
+              ))}
+            </div>
+          )}
+
+          {/* formation picker */}
+          <div style={S.sectionTitleStandalone}>Choose your shape</div>
+          <div style={S.filterRow}>
+            {Object.keys(FORMATIONS).map((f) => (
+              <button
+                key={f}
+                style={{ ...S.chip, ...(formation === f ? S.chipActive : {}) }}
+                onClick={() => changeFormation(f)}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          {/* pitch */}
+          <Pitch
+            slots={slots}
+            lineup={lineup}
+            squad={resultingSquad}
+            onSlotTap={(key) => setPickSlot(pickSlot === key ? null : key)}
+            onClear={clearSlot}
+            onSwap={swapSlots}
+            activeSlot={pickSlot}
+          />
+          <div style={S.dragHint}>Tap a spot to pick a player · drag players to swap positions</div>
+
+          {/* picker drawer */}
+          {pickSlot && (() => {
+            const slotZone = (slots.find((s) => s.key === pickSlot) || {}).zone;
+            const eligible = (p) => ZONE[p.pos] === slotZone;
+            const ordered = resultingSquad
+              .slice()
+              .sort((a, b) => {
+                const ea = eligible(a) ? 0 : 1;
+                const eb = eligible(b) ? 0 : 1;
+                if (ea !== eb) return ea - eb; // in-position first
+                const za = ZONE_ORDER[ZONE[a.pos]];
+                const zb = ZONE_ORDER[ZONE[b.pos]];
+                return za - zb || b.fee - a.fee;
+              });
+            const firstOut = ordered.findIndex((p) => !eligible(p));
+            return (
+              <div style={S.picker}>
+                <div style={S.pickerHead}>
+                  Pick a player for {ROLE_FULL[slotZone] || slotZone}
+                  <button style={S.pickerClose} onClick={() => setPickSlot(null)}>✕</button>
+                </div>
+                <div style={S.pickerList}>
+                  {firstOut !== 0 && <div style={S.pickGroup}>In position</div>}
+                  {ordered.map((p, idx) => {
+                    const taken = usedIds.has(p.id) && lineup[pickSlot] !== p.id;
+                    const inPos = eligible(p);
+                    return (
+                      <React.Fragment key={p.id}>
+                        {idx === firstOut && firstOut > 0 && (
+                          <div style={S.pickGroup}>Other players</div>
+                        )}
+                        <button
+                          style={{ ...S.pickItem, ...(taken ? S.pickItemTaken : {}) }}
+                          onClick={() => assignPlayer(pickSlot, p.id)}
+                        >
+                          <span style={S.pickName}>
+                            {p.name} <span style={S.pickPos}>{short(p.pos)}</span>
+                          </span>
+                          <span style={S.pickRight}>
+                            {inPos && <span style={S.pickFit}>✓ fit</span>}
+                            {taken && <span style={S.pickTaken}>in XI</span>}
+                          </span>
+                        </button>
+                      </React.Fragment>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* XI status + share */}
+          {xiComplete ? (
+            <>
+              <div style={{ ...S.verdict, ...S.verdictGood, marginTop: 18 }}>
+                ✓ Starting XI complete — {formation}. Squad rating {analysis.rating}/100.
+              </div>
+
+              {/* hidden canvas used to render the shareable image */}
+              <canvas ref={canvasRef} style={{ display: "none" }} />
+
+              <div style={S.sectionTitleStandalone}>Your shareable squad card</div>
+              {imgUrl && (
+                <img src={imgUrl} alt="Your Liverpool squad" style={S.shareImg} />
+              )}
+
+              <div style={S.shareBtnRow}>
+                <button style={S.shareBtn} onClick={shareImage}>
+                  Share image 📲
+                </button>
+                <button style={S.downloadBtn} onClick={downloadImage}>
+                  Download image ⬇
+                </button>
+              </div>
+              {shareMsg && <div style={S.shareMsg}>{shareMsg}</div>}
+              <div style={S.shareHint}>
+                "Share" opens your device's share sheet where supported (mostly mobile). Otherwise
+                the image downloads so you can attach it to any post.
+              </div>
+            </>
+          ) : (
+            <div style={{ ...S.verdict, ...S.verdictBad, marginTop: 18 }}>
+              {Object.keys(lineup).length}/11 picked — tap the empty spots to fill your XI.
+            </div>
+          )}
+        </>
+      )}
+
+      <footer style={S.footer}>
+        Squad data from the RedmenTV transfer game. Tag @theredmentv, @mrbloodred and @distancecovered
+        with your squad.
+      </footer>
+    </div>
+  );
+}
+
+// ============================================================
+// COMPONENTS
+// ============================================================
+function Pitch({ slots, lineup, squad, onSlotTap, onClear, onSwap, activeSlot }) {
+  const find = (id) => squad.find((p) => p.id === id);
+  const [dragKey, setDragKey] = useState(null);
+  const [overKey, setOverKey] = useState(null);
+  return (
+    <div style={S.pitch}>
+      {/* pitch markings */}
+      <div style={S.pitchLineMid} />
+      <div style={S.pitchCircle} />
+      <div style={S.pitchBoxTop} />
+      <div style={S.pitchBoxBottom} />
+      {slots.map((s) => {
+        const p = find(lineup[s.key]);
+        const active = activeSlot === s.key;
+        const over = overKey === s.key && dragKey && dragKey !== s.key;
+        return (
+          <div
+            key={s.key}
+            style={{ ...S.slot, left: `${s.x}%`, top: `${s.y}%` }}
+            onDragOver={(e) => {
+              if (dragKey) {
+                e.preventDefault();
+                if (overKey !== s.key) setOverKey(s.key);
+              }
+            }}
+            onDragLeave={() => setOverKey((k) => (k === s.key ? null : k))}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragKey && dragKey !== s.key) onSwap(dragKey, s.key);
+              setDragKey(null);
+              setOverKey(null);
+            }}
+          >
+            <button
+              draggable={!!p}
+              onDragStart={(e) => {
+                if (!p) return;
+                setDragKey(s.key);
+                e.dataTransfer.effectAllowed = "move";
+                try { e.dataTransfer.setData("text/plain", s.key); } catch {}
+              }}
+              onDragEnd={() => { setDragKey(null); setOverKey(null); }}
+              style={{
+                ...S.slotBtn,
+                ...(p ? S.slotFilled : {}),
+                ...(active ? S.slotActive : {}),
+                ...(over ? S.slotOver : {}),
+                ...(dragKey === s.key ? S.slotDragging : {}),
+                cursor: p ? "grab" : "pointer",
+              }}
+              onClick={() => onSlotTap(s.key)}
+            >
+              {p ? initials(p.name) : "+"}
+            </button>
+            <div style={S.slotName}>{p ? lastName(p.name) : s.label}</div>
+            {p && (
+              <button style={S.slotClear} onClick={() => onClear(s.key)}>
+                ✕
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const initials = (name) => {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+};
+const lastName = (name) => {
+  const parts = name.trim().split(/\s+/);
+  if (parts.length === 1) return name;
+  // keep nobiliary particles with the surname (Van Dijk, van de Ven, Le Fee, de Ven)
+  const particles = new Set(["van", "von", "de", "del", "der", "den", "di", "da", "le", "la", "dos"]);
+  let i = parts.length - 1;
+  while (i > 1 && particles.has(parts[i - 1].toLowerCase())) i--;
+  return parts.slice(i).join(" ");
+};
+
+function Stat({ label, value, tone, big }) {
+  const color =
+    tone === "bad" ? "#ff5a5a" : tone === "good" ? "#3ddc97" : tone === "ok" ? "#fff" : "#fff";
+  return (
+    <div style={S.stat}>
+      <div style={S.statLabel}>{label}</div>
+      <div style={{ ...S.statValue, color, fontSize: big ? 28 : 20 }}>{value}</div>
+    </div>
+  );
+}
+
+function Rule({ ok, label, detail, neutral }) {
+  return (
+    <div style={S.rule}>
+      <span
+        style={{
+          ...S.dot,
+          background: neutral ? "#888" : ok ? "#3ddc97" : "#ff5a5a",
+        }}
+      />
+      <span style={S.ruleLabel}>{label}</span>
+      <span style={S.ruleDetail}>{detail}</span>
+    </div>
+  );
+}
+
+function Section({ title, children }) {
+  return (
+    <div style={S.section}>
+      <div style={S.sectionTitle}>{title}</div>
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function Badge({ hgp, u21, age }) {
+  return (
+    <span style={S.badgeWrap}>
+      <span style={{ ...S.age }}>{age}</span>
+      {u21 ? (
+        <span style={{ ...S.tagBadge, background: "#2a4d8f" }}>U21</span>
+      ) : hgp ? (
+        <span style={{ ...S.tagBadge, background: "#1f7a4d" }}>HGP</span>
+      ) : (
+        <span style={{ ...S.tagBadge, background: "#5a3a1f" }}>Non-HG</span>
+      )}
+    </span>
+  );
+}
+
+function PlayerRow({ p, mode, active, onToggle, disabled }) {
+  const buy = mode === "buy";
+  return (
+    <button
+      onClick={onToggle}
+      disabled={p.locked || disabled}
+      style={{
+        ...S.row,
+        ...(active ? (buy ? S.rowBuy : S.rowSell) : {}),
+        ...(p.locked ? S.rowLocked : {}),
+        ...(disabled && !active ? S.rowDisabled : {}),
+      }}
+    >
+      <span style={S.rowLeft}>
+        <span
+          style={{
+            ...S.check,
+            ...(active ? (buy ? S.checkBuy : S.checkSell) : {}),
+          }}
+        >
+          {active ? (buy ? "+" : "−") : ""}
+        </span>
+        <span style={S.name}>
+          {p.name}
+          {p.locked && <span style={S.lock}> 🔒</span>}
+        </span>
+      </span>
+      <span style={S.rowRight}>
+        <Badge hgp={p.hgp} u21={p.u21} age={p.age} />
+        {!buy && p.locked ? (
+          <span style={S.lockedPill}>🔒 Locked</span>
+        ) : (
+          <span style={{ ...S.fee, color: buy ? "#ffd24d" : "#3ddc97" }}>
+            {buy ? fmt(p.fee) : `+${fmt(p.fee)}`}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+const short = (p) =>
+  ({
+    GOALKEEPERS: "GK",
+    "RIGHT BACKS": "RB",
+    "LEFT BACKS": "LB",
+    "CENTRAL DEFENDERS": "CB",
+    "CENTRAL MIDFIELDERS": "CM",
+    "ATTACKING MIDFIELDERS": "AM",
+    "RIGHT WINGERS": "RW",
+    "LEFT WINGERS": "LW",
+    STRIKERS: "ST",
+  }[p]);
+
+// ============================================================
+// STYLES
+// ============================================================
+const CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&display=swap');
+* { box-sizing: border-box; }
+button { font-family: inherit; cursor: pointer; }
+button:disabled { cursor: not-allowed; }
+::-webkit-scrollbar { height: 6px; width: 6px; }
+::-webkit-scrollbar-thumb { background: #c8102e; border-radius: 3px; }
+`;
+
+const S = {
+  root: {
+    fontFamily: "'Barlow', sans-serif",
+    background: "radial-gradient(circle at 50% -10%, #2a0008 0%, #12000280 40%, #0a0a0a 100%), #0a0a0a",
+    color: "#f4f4f4",
+    minHeight: "100vh",
+    padding: "20px 16px 60px",
+    maxWidth: 720,
+    margin: "0 auto",
+  },
+  header: { display: "flex", alignItems: "center", gap: 14, marginBottom: 10 },
+  crest: {
+    fontFamily: "'Anton', sans-serif",
+    background: "#c8102e",
+    color: "#fff",
+    width: 56,
+    height: 56,
+    borderRadius: 8,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: 20,
+    letterSpacing: 1,
+    boxShadow: "0 4px 18px #c8102e66",
+  },
+  kicker: {
+    textTransform: "uppercase",
+    letterSpacing: 3,
+    fontSize: 11,
+    color: "#ffd24d",
+    fontWeight: 700,
+  },
+  title: { fontFamily: "'Anton', sans-serif", fontSize: 34, margin: 0, letterSpacing: 0.5 },
+  brief: { fontSize: 13.5, lineHeight: 1.5, color: "#cfcfcf", margin: "0 0 12px" },
+  lockNote: { color: "#ffd24d", fontWeight: 700, whiteSpace: "nowrap" },
+  lockedPill: {
+    fontSize: 10.5,
+    fontWeight: 700,
+    letterSpacing: 0.3,
+    color: "#cda23a",
+    background: "#ffd24d18",
+    border: "1px solid #ffd24d44",
+    borderRadius: 6,
+    padding: "3px 7px",
+    whiteSpace: "nowrap",
+  },
+
+  stats: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(140px,1fr))",
+    gap: 10,
+    marginBottom: 14,
+  },
+  stat: {
+    background: "#ffffff0a",
+    border: "1px solid #ffffff14",
+    borderRadius: 10,
+    padding: "10px 12px",
+  },
+  statLabel: { fontSize: 10.5, textTransform: "uppercase", letterSpacing: 1.5, color: "#9a9a9a" },
+  statValue: { fontFamily: "'Anton', sans-serif", marginTop: 2 },
+
+  rules: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(180px,1fr))",
+    gap: 8,
+    marginBottom: 12,
+  },
+  rule: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    background: "#ffffff08",
+    borderRadius: 8,
+    padding: "8px 10px",
+    fontSize: 12.5,
+  },
+  dot: { width: 9, height: 9, borderRadius: "50%", flexShrink: 0 },
+  ruleLabel: { fontWeight: 600, flex: 1 },
+  ruleDetail: { color: "#bdbdbd", fontVariantNumeric: "tabular-nums" },
+
+  verdict: {
+    borderRadius: 10,
+    padding: "12px 14px",
+    fontSize: 14,
+    fontWeight: 600,
+    marginBottom: 18,
+    textAlign: "center",
+  },
+  verdictGood: { background: "#0e3a26", border: "1px solid #3ddc9755", color: "#7df0b8" },
+  verdictBad: { background: "#3a0e14", border: "1px solid #ff5a5a55", color: "#ff9a9a" },
+
+  tabs: { display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" },
+  tab: {
+    flex: "1 1 auto",
+    background: "#ffffff0a",
+    color: "#cfcfcf",
+    border: "1px solid #ffffff14",
+    borderRadius: 8,
+    padding: "9px 8px",
+    fontSize: 12.5,
+    fontWeight: 600,
+  },
+  tabActive: { background: "#c8102e", color: "#fff", borderColor: "#c8102e" },
+
+  filterRow: { display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 14 },
+  chip: {
+    background: "#ffffff0a",
+    color: "#bdbdbd",
+    border: "1px solid #ffffff14",
+    borderRadius: 20,
+    padding: "5px 12px",
+    fontSize: 11.5,
+    fontWeight: 600,
+  },
+  chipActive: { background: "#ffd24d", color: "#1a1a1a", borderColor: "#ffd24d" },
+
+  hintBar: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 9,
+    background: "#0e3a2666",
+    border: "1px solid #3ddc9744",
+    borderRadius: 9,
+    padding: "10px 12px",
+    fontSize: 12.5,
+    color: "#cfe9da",
+    lineHeight: 1.45,
+    marginBottom: 14,
+  },
+  hintBarBuy: { background: "#3a2e0e66", border: "1px solid #ffd24d44", color: "#efe3c2" },
+  hintTick: {
+    flexShrink: 0,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    background: "#3ddc97",
+    color: "#0a2a1a",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontWeight: 800,
+    fontSize: 13,
+  },
+  hintTickBuy: { background: "#ffd24d", color: "#1a1a1a" },
+
+  section: { marginBottom: 18 },
+  sectionTitle: {
+    fontFamily: "'Anton', sans-serif",
+    fontSize: 14,
+    letterSpacing: 1.5,
+    color: "#ffd24d",
+    textTransform: "uppercase",
+    marginBottom: 6,
+    borderBottom: "1px solid #ffffff14",
+    paddingBottom: 4,
+  },
+  row: {
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    background: "#ffffff08",
+    border: "1px solid transparent",
+    borderRadius: 8,
+    padding: "9px 11px",
+    marginBottom: 5,
+    color: "#f4f4f4",
+    textAlign: "left",
+    transition: "all .12s",
+  },
+  rowBuy: { background: "#3a2e0e", borderColor: "#ffd24d", boxShadow: "inset 0 0 0 1px #ffd24d33" },
+  rowSell: { background: "#0e3a26", borderColor: "#3ddc97" },
+  rowLocked: { opacity: 0.6, background: "#ffffff05" },
+  rowDisabled: { opacity: 0.4 },
+  rowLeft: { display: "flex", alignItems: "center", gap: 10, minWidth: 0 },
+  check: {
+    width: 20,
+    height: 20,
+    borderRadius: 5,
+    border: "1.5px solid #ffffff33",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontWeight: 800,
+    fontSize: 15,
+    flexShrink: 0,
+  },
+  checkBuy: { background: "#ffd24d", color: "#1a1a1a", borderColor: "#ffd24d" },
+  checkSell: { background: "#3ddc97", color: "#0a2a1a", borderColor: "#3ddc97" },
+  name: { fontWeight: 600, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
+  lock: { fontSize: 11 },
+  rowRight: { display: "flex", alignItems: "center", gap: 10, flexShrink: 0 },
+  fee: { fontFamily: "'Anton', sans-serif", fontSize: 14, minWidth: 52, textAlign: "right" },
+
+  badgeWrap: { display: "flex", alignItems: "center", gap: 5 },
+  age: { fontSize: 11, color: "#9a9a9a", fontVariantNumeric: "tabular-nums", minWidth: 16, textAlign: "right" },
+  tagBadge: {
+    fontSize: 9,
+    fontWeight: 700,
+    letterSpacing: 0.5,
+    padding: "2px 5px",
+    borderRadius: 4,
+    color: "#fff",
+  },
+
+  resRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "7px 11px",
+    background: "#ffffff06",
+    borderRadius: 7,
+    marginBottom: 4,
+  },
+  resName: { fontSize: 13.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 },
+  resMeta: { fontSize: 12, color: "#bdbdbd" },
+  tagIn: { fontSize: 9, fontWeight: 700, background: "#ffd24d", color: "#1a1a1a", padding: "1px 5px", borderRadius: 4 },
+
+  footer: { fontSize: 11, color: "#7a7a7a", textAlign: "center", marginTop: 24, lineHeight: 1.5 },
+  dragHint: { fontSize: 11, color: "#8a8a8a", textAlign: "center", marginBottom: 16 },
+
+  // ---- submit / phase ----
+  submitBtn: {
+    width: "100%",
+    background: "linear-gradient(90deg,#c8102e,#e0244a)",
+    color: "#fff",
+    border: "none",
+    borderRadius: 10,
+    padding: "14px",
+    fontFamily: "'Anton', sans-serif",
+    fontSize: 16,
+    letterSpacing: 0.5,
+    marginBottom: 20,
+    boxShadow: "0 6px 20px #c8102e55",
+  },
+  submitBtnOff: {
+    background: "#ffffff10",
+    color: "#888",
+    boxShadow: "none",
+    cursor: "not-allowed",
+  },
+
+  xiTopBar: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 10, flexWrap: "wrap" },
+  reopenBtn: {
+    background: "#ffffff0a",
+    color: "#cfcfcf",
+    border: "1px solid #ffffff20",
+    borderRadius: 8,
+    padding: "8px 12px",
+    fontSize: 12.5,
+    fontWeight: 600,
+  },
+  ratingPill: {
+    background: "linear-gradient(90deg,#3a2e0e,#5a4410)",
+    border: "1px solid #ffd24d55",
+    borderRadius: 20,
+    padding: "7px 14px",
+    fontSize: 13,
+    color: "#ffd24d",
+  },
+
+  analysisGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(120px,1fr))",
+    gap: 8,
+    marginBottom: 10,
+  },
+  zoneRow: { display: "flex", gap: 8, marginBottom: 12 },
+  zoneChip: {
+    flex: 1,
+    background: "#ffffff08",
+    border: "1px solid #ffffff14",
+    borderRadius: 8,
+    padding: "8px 4px",
+    textAlign: "center",
+  },
+  zoneLabel: { display: "block", fontSize: 10, letterSpacing: 1.5, color: "#9a9a9a" },
+  zoneCount: { display: "block", fontFamily: "'Anton', sans-serif", fontSize: 20, color: "#fff" },
+
+  warnBox: {
+    background: "#3a2e0e",
+    border: "1px solid #ffd24d33",
+    borderRadius: 8,
+    padding: "10px 12px",
+    marginBottom: 16,
+  },
+  warnLine: { fontSize: 12.5, color: "#ffd88a", lineHeight: 1.6 },
+
+  sectionTitleStandalone: {
+    fontFamily: "'Anton', sans-serif",
+    fontSize: 14,
+    letterSpacing: 1.5,
+    color: "#ffd24d",
+    textTransform: "uppercase",
+    marginBottom: 8,
+  },
+
+  // ---- pitch ----
+  pitch: {
+    position: "relative",
+    width: "100%",
+    aspectRatio: "3 / 4",
+    maxHeight: 560,
+    background:
+      "repeating-linear-gradient(0deg,#0e6b32 0px,#0e6b32 40px,#0c5f2c 40px,#0c5f2c 80px)",
+    borderRadius: 12,
+    border: "2px solid #ffffff22",
+    overflow: "hidden",
+    marginBottom: 8,
+  },
+  pitchLineMid: { position: "absolute", top: "50%", left: 0, right: 0, height: 2, background: "#ffffff33" },
+  pitchCircle: {
+    position: "absolute",
+    top: "50%",
+    left: "50%",
+    width: 90,
+    height: 90,
+    border: "2px solid #ffffff33",
+    borderRadius: "50%",
+    transform: "translate(-50%,-50%)",
+  },
+  pitchBoxTop: {
+    position: "absolute",
+    top: 0,
+    left: "25%",
+    width: "50%",
+    height: 52,
+    borderLeft: "2px solid #ffffff33",
+    borderRight: "2px solid #ffffff33",
+    borderBottom: "2px solid #ffffff33",
+  },
+  pitchBoxBottom: {
+    position: "absolute",
+    bottom: 0,
+    left: "25%",
+    width: "50%",
+    height: 52,
+    borderLeft: "2px solid #ffffff33",
+    borderRight: "2px solid #ffffff33",
+    borderTop: "2px solid #ffffff33",
+  },
+  slot: {
+    position: "absolute",
+    transform: "translate(-50%,-50%)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    width: 64,
+  },
+  slotBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: "50%",
+    border: "2px dashed #ffffff66",
+    background: "#ffffff1a",
+    color: "#fff",
+    fontWeight: 800,
+    fontSize: 14,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    backdropFilter: "blur(2px)",
+  },
+  slotFilled: {
+    background: "#c8102e",
+    border: "2px solid #fff",
+    boxShadow: "0 3px 10px #00000066",
+  },
+  slotActive: { borderColor: "#ffd24d", boxShadow: "0 0 0 3px #ffd24d88" },
+  slotOver: { borderColor: "#3ddc97", boxShadow: "0 0 0 4px #3ddc9799", transform: "scale(1.1)" },
+  slotDragging: { opacity: 0.4 },
+  slotName: {
+    fontSize: 10,
+    fontWeight: 700,
+    color: "#fff",
+    marginTop: 3,
+    textShadow: "0 1px 3px #000",
+    whiteSpace: "nowrap",
+    maxWidth: 70,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  },
+  slotClear: {
+    position: "absolute",
+    top: -6,
+    right: 4,
+    width: 16,
+    height: 16,
+    borderRadius: "50%",
+    background: "#000",
+    color: "#fff",
+    border: "1px solid #fff",
+    fontSize: 9,
+    lineHeight: 1,
+    padding: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+
+  // ---- picker drawer ----
+  picker: {
+    background: "#15151a",
+    border: "1px solid #ffffff20",
+    borderRadius: 12,
+    marginBottom: 16,
+    overflow: "hidden",
+  },
+  pickerHead: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: "10px 14px",
+    background: "#c8102e",
+    color: "#fff",
+    fontWeight: 700,
+    fontSize: 13.5,
+  },
+  pickerClose: { background: "none", border: "none", color: "#fff", fontSize: 15 },
+  pickerList: { maxHeight: 240, overflowY: "auto", padding: 8 },
+  pickItem: {
+    width: "100%",
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    background: "#ffffff08",
+    border: "none",
+    borderRadius: 7,
+    padding: "9px 11px",
+    marginBottom: 4,
+    color: "#f4f4f4",
+    textAlign: "left",
+  },
+  pickItemTaken: { opacity: 0.4 },
+  pickName: { fontSize: 13.5, fontWeight: 600 },
+  pickPos: { fontSize: 10, color: "#9a9a9a", marginLeft: 4 },
+  pickTaken: { fontSize: 10, color: "#ffd24d" },
+  pickRight: { display: "flex", alignItems: "center", gap: 8 },
+  pickFit: { fontSize: 10, color: "#3ddc97", fontWeight: 700 },
+  pickGroup: {
+    fontSize: 10,
+    letterSpacing: 1.5,
+    textTransform: "uppercase",
+    color: "#9a9a9a",
+    padding: "8px 6px 4px",
+    fontWeight: 700,
+  },
+
+  // ---- share ----
+  shareImg: {
+    width: "100%",
+    borderRadius: 12,
+    border: "1px solid #ffffff14",
+    marginBottom: 14,
+    display: "block",
+  },
+  shareBtnRow: { display: "flex", gap: 10, marginBottom: 8 },
+  shareBtn: {
+    flex: 1,
+    background: "#1d9bf0",
+    color: "#fff",
+    border: "none",
+    borderRadius: 10,
+    padding: "14px",
+    fontSize: 14.5,
+    fontWeight: 700,
+  },
+  downloadBtn: {
+    flex: 1,
+    background: "#c8102e",
+    color: "#fff",
+    border: "none",
+    borderRadius: 10,
+    padding: "14px",
+    fontSize: 14.5,
+    fontWeight: 700,
+  },
+  shareMsg: {
+    textAlign: "center",
+    fontSize: 13,
+    color: "#3ddc97",
+    fontWeight: 600,
+    marginBottom: 6,
+  },
+  shareHint: { fontSize: 11.5, color: "#8a8a8a", textAlign: "center", lineHeight: 1.5 },
+};
+
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+</body>
+</html>
